@@ -1,3 +1,5 @@
+import { UAP_STORES, isUapClient } from './uapStores.js';
+
 const CLIENT_INFO = {
   beg:            { name: 'BUREAU EN GROS #299',  address: '4141, aut. 440\nLaval, Québec H7P 4W6' },
   beg_ops:        { name: 'BUREAU EN GROS #299',  address: '4141, aut. 440\nLaval, Québec H7P 4W6' },
@@ -12,7 +14,7 @@ const CLIENT_INFO = {
   client_6199:             { name: 'STAPLES CANADA',         address: '' },
   client_6234:             { name: 'STAPLES CANADA',         address: '' },
   staples_marie_france:    { name: 'STAPLES CANADA',         address: '' },
-  uap:                     { name: 'UAP INC. (NAPA CANADA)', address: '390 rue Principale\nSaint-Sauveur, Québec J0R 1R0' },
+  ...Object.fromEntries(Object.entries(UAP_STORES).map(([id, s]) => [id, { name: s.billName, address: s.billAddress }])),
 };
 
 const ROUTE_LABELS = {
@@ -32,7 +34,8 @@ export function generateInvoiceHTML(invoice, orders, clientGroup, extras = [], e
   const dateTo      = invoice.date_to   ? new Date(invoice.date_to).toISOString().split('T')[0]   : '';
   const fmt         = n => `$${parseFloat(n||0).toLocaleString('en-CA', {minimumFractionDigits:2, maximumFractionDigits:2})}`;
   const isContract  = invoice.type === 'contract';
-  const isUAP       = clientGroup === 'uap' || invoice.client_id === 'uap';
+  const uapStoreId  = isUapClient(invoice.client_id) ? invoice.client_id : (isUapClient(clientGroup) ? clientGroup : null);
+  const isUAP       = !!uapStoreId;
   const isStaples   = ['staples_canada','client_6229','staples_canada_patricia','client_6199','client_6234','staples_marie_france'].includes(clientGroup) || ['staples_canada','client_6229','staples_canada_patricia','client_6199','client_6234','staples_marie_france'].includes(invoice.client_id);
   const poNumber    = extraPoNumber || invoice.po_number || '';
 
@@ -132,7 +135,7 @@ export function generateInvoiceHTML(invoice, orders, clientGroup, extras = [], e
         <div style="font-size:14px;font-weight:bold;margin-top:8px">No. ${invoice.id}</div>
         <div style="font-size:12px;color:#666;margin-top:4px">${dateFrom} – ${dateTo}</div>
         ${isContract && !isUAP ? `<div style="font-size:11px;color:#C0392B;margin-top:4px;font-weight:bold">Route ${ROUTE_LABELS[invoice.route] || invoice.route}</div>` : ''}
-        ${isUAP ? `<div style="font-size:11px;color:#C0392B;margin-top:4px;font-weight:bold">UAP St-Sauveur</div>` : ''}
+        ${isUAP ? `<div style="font-size:11px;color:#C0392B;margin-top:4px;font-weight:bold">${UAP_STORES[uapStoreId].label}</div>` : ''}
         <div style="font-size:11px;color:#666;margin-top:4px">TPS: 716580816RT0001</div>
         <div style="font-size:11px;color:#666">TVQ: 1231116555TQ0001</div>
       </td>

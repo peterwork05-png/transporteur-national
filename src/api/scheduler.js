@@ -46,12 +46,17 @@ export function startScheduler() {
         // UAP invoice — every Friday at noon ET
     if (etDay === 5 && etHour === 12 && isTopOfHour) {
       const { generateUAPInvoice } = await import('./autoInvoice.js');
+      const { UAP_STORES } = await import('./uapStores.js');
       const { from, to } = getPreviousWeekDates(now);
-      console.log(`📄 Auto UAP invoice triggered for ${from} – ${to}`);
-      try {
-        const result = await generateUAPInvoice(from, to);
-        console.log(`✅ UAP invoice #${result.invoiceId}: $${result.total?.toFixed(2)}`);
-      } catch(err) { console.error('❌ UAP invoice error:', err.message); }
+      console.log(`📄 Auto UAP invoices triggered for ${from} – ${to}`);
+      for (const [storeId, store] of Object.entries(UAP_STORES)) {
+        if (!store.autoInvoice) continue;
+        try {
+          const result = await generateUAPInvoice(from, to, storeId);
+          if (result.success) console.log(`✅ ${store.label} invoice #${result.invoiceId}: $${result.total?.toFixed(2)}`);
+          else console.log(`⏭️  ${store.label}: ${result.error}`);
+        } catch(err) { console.error(`❌ ${store.label} invoice error:`, err.message); }
+      }
     }
 
   }, 5 * 60 * 1000);

@@ -1,4 +1,5 @@
 import pool from '../db/index.js';
+import { UAP_STORES } from './uapStores.js';
 
 const TPS = 0.05;
 const TVQ = 0.09975;
@@ -81,8 +82,13 @@ export function getInvoicePeriods(date = new Date()) {
     },
   };
 }
-export async function generateUAPInvoice(dateFrom, dateTo) {
+export async function generateUAPInvoice(dateFrom, dateTo, storeId = 'uap', hoursOverride = null) {
   try {
+    const store = UAP_STORES[storeId];
+    if (!store) throw new Error(`Unknown UAP store: ${storeId}`);
+    // A store that starts mid-week is only billed from its start date
+    if (store.startDate && store.startDate > dateFrom) dateFrom = store.startDate;
+    if (dateFrom > dateTo) return { success: false, skipped: true, error: `${store.label} starts ${store.startDate}` };
     const HOURLY_RATE = 24;
     const HOURS_PER_DAY = 8; // 40h for a full 5-day week
 
@@ -95,7 +101,8 @@ export async function generateUAPInvoice(dateFrom, dateTo) {
       if (day >= 1 && day <= 5) workDays++;
     }
 
-    const subtotal = workDays * HOURS_PER_DAY * HOURLY_RATE;
+    const hours    = hoursOverride != null ? parseFloat(hoursOverride) : workDays * HOURS_PER_DAY;
+    const subtotal = hours * HOURLY_RATE;
     const tps      = subtotal * TPS;
     const tvq      = subtotal * TVQ;
     const total    = subtotal + tps + tvq;
@@ -105,14 +112,14 @@ export async function generateUAPInvoice(dateFrom, dateTo) {
 
     const { rows: inv } = await pool.query(`
       INSERT INTO invoices (id, client_id, type, route, date_from, date_to, days, hours, subtotal, tps, tvq, total, status)
-      VALUES ($1, 'uap', 'contract', 'UAP St-Sauveur', $2, $3, $4, $5, $6, $7, $8, $9, 'pending')
+      VALUES ($1, $10, 'contract', $11, $2, $3, $4, $5, $6, $7, $8, $9, 'pending')
       ON CONFLICT (id) DO NOTHING
       RETURNING id
-    `, [nextId, dateFrom, dateTo, workDays, workDays * HOURS_PER_DAY,
-        subtotal.toFixed(2), tps.toFixed(2), tvq.toFixed(2), total.toFixed(2)]);
+    `, [nextId, dateFrom, dateTo, workDays, hours,
+        subtotal.toFixed(2), tps.toFixed(2), tvq.toFixed(2), total.toFixed(2), storeId, store.route]);
 
-    console.log(`✅ UAP Invoice #${nextId}: ${workDays} days × ${HOURS_PER_DAY}h × $${HOURLY_RATE} = $${total.toFixed(2)}`);
-    return { success: true, invoiceId: nextId, workDays, subtotal, total };
+    console.log(`✅ UAP Invoice #${nextId} (${store.label}): ${hours}h × $${HOURLY_RATE} = $${total.toFixed(2)}`);
+    return { success: true, invoiceId: nextId, store: store.label, workDays, hours, subtotal, total };
   } catch(err) {
     console.error('UAP invoice error:', err);
     return { success: false, error: err.message };

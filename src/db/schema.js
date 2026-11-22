@@ -200,6 +200,25 @@ export async function createTables() {
       console.log(`🔁 Renamed manual order ${OLD_ID} → ${NEW_ID}`);
     }
 
+    // New UAP / NAPA stores (Nov 2026). Each store is its own group so invoice
+    // emails only reach that store's contacts. No password = no portal login yet.
+    await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS role VARCHAR(20) DEFAULT 'ops'`);
+    await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS client_group VARCHAR(50)`);
+    const UAP_CONTACTS = [
+      // id,                  name,                                  address,                                                     email,                          group
+      ['uap_446',           'UAP Inc. — NAPA Sainte-Adèle #446',   '1327 Bd de Sainte-Adèle, Sainte-Adèle, QC J8B 2N6',          'madamssynnott@napacanada.com', 'uap_446'],
+      ['uap_455',           'UAP Inc. — NAPA Sainte-Agathe #455',  '1250 Rue Principale E, Sainte-Agathe-des-Monts, QC J8C 1L9', 'pdelanchy@napacanada.com',     'uap_455'],
+      ['uap_455_bcantin',   'UAP Inc. — NAPA Sainte-Agathe #455',  '1250 Rue Principale E, Sainte-Agathe-des-Monts, QC J8C 1L9', 'bcantin@napacanada.com',       'uap_455'],
+      ['uap_455_gfrenette', 'UAP Inc. — NAPA Sainte-Agathe #455',  '1250 Rue Principale E, Sainte-Agathe-des-Monts, QC J8C 1L9', 'gfrenette@napacanada.com',     'uap_455'],
+    ];
+    for (const [id, name, address, email, group] of UAP_CONTACTS) {
+      await client.query(`
+        INSERT INTO clients (id, name, address, email, language, signoff, role, client_group, active)
+        VALUES ($1, $2, $3, $4, 'fr', 'MERCI DE VOTRE CONFIANCE!', 'finance', $5, true)
+        ON CONFLICT (id) DO NOTHING
+      `, [id, name, address, email, group]);
+    }
+
     console.log('✅ Database tables created successfully');
   } catch (err) {
     console.error('❌ Error creating tables:', err);

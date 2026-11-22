@@ -1,5 +1,6 @@
 import express from 'express';
 import pool from '../db/index.js';
+import { isUapClient } from './uapStores.js';
 
 const router = express.Router();
 
@@ -918,9 +919,9 @@ router.post('/invoices/generate-local', async (req, res) => {
 });
 router.post('/invoices/generate-uap', async (req, res) => {
   try {
-    const { dateFrom, dateTo } = req.body;
+    const { dateFrom, dateTo, storeId, hours } = req.body;
     const { generateUAPInvoice } = await import('./autoInvoice.js');
-    const result = await generateUAPInvoice(dateFrom, dateTo);
+    const result = await generateUAPInvoice(dateFrom, dateTo, storeId || 'uap', hours ?? null);
     res.json(result);
   } catch(err) { res.status(500).json({ error: err.message }); }
 });
@@ -1660,8 +1661,8 @@ async function recalcContractInvoice(invoiceId, priorExtrasTotal = null) {
   if (!inv.length) return;
   const extrasTotal = await sumExtras(invoiceId);
   let baseSubtotal;
-  if (inv[0].client_id === 'uap') {
-    // UAP: hours × $24
+  if (isUapClient(inv[0].client_id)) {
+    // UAP stores: hours × $24
     let hours = inv[0].hours != null ? parseFloat(inv[0].hours) : null;
     if (hours == null) {
       const prior = priorExtrasTotal != null ? priorExtrasTotal : extrasTotal;

@@ -2,6 +2,10 @@ import { useState, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { CLIENTS, TPS, TVQ, CONTRACT_RATES } from '../../data/store';
 
+// UAP / NAPA stores are billed hourly ($24/h) — keep in sync with src/api/uapStores.js
+const UAP_STORE_IDS = ['uap', 'uap_446', 'uap_455'];
+const isUap = (id) => UAP_STORE_IDS.includes(id);
+
 const STATUS_BADGE = { paid:'badge-success', pending:'badge-warning', overdue:'badge-danger', draft:'badge-gray' };
 const STATUS_OPTIONS = ['pending','paid','overdue','draft'];
 
@@ -161,7 +165,7 @@ export default function AdminInvoices() {
     setSavingContract(true);
     try {
       // Server recalculates subtotal/taxes (base + extra fees)
-      const res = await fetch(`/api/invoices/${selected.id}/edit-contract`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({days:editDays,route:editRoute,hours:selected.client_id==='uap'?editHours:null}) });
+      const res = await fetch(`/api/invoices/${selected.id}/edit-contract`, { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({days:editDays,route:editRoute,hours:isUap(selected.client_id)?editHours:null}) });
       const data = await res.json();
       await fetchInvoices();
       if (data.invoice) setSelected(prev=>({...prev,...data.invoice,amount:parseFloat(data.invoice.total)}));
@@ -194,7 +198,7 @@ export default function AdminInvoices() {
 
   const handleCreate = async () => {
     let total = parseFloat(form.amount) || 0;
-    if (form.type === 'contract' && form.client === 'uap') {
+    if (form.type === 'contract' && isUap(form.client)) {
       const hours = parseFloat(form.uapHours) || (form.days * 8);
       const sub = hours * 24;
       total = sub * (1 + TPS + TVQ);
@@ -551,15 +555,15 @@ if ((selected.client_id === 'staples_canada' || selected.client_id === 'client_6
 
               {/* Contract edit */}
               {selected.type==='contract'&&(
-                <button onClick={()=>{setEditDays(selected.days||5);setEditRoute(selected.route||'ontario');if(selected.client_id==='uap')setEditHours(selected.hours!=null?parseFloat(selected.hours):(selected.days||5)*8);setShowEditContract(true);}} className="btn btn-outline btn-sm w-full justify-center text-xs">
-                  {selected.client_id==='uap'?'✏️ Edit hours / days':'✏️ Edit days / route'}
+                <button onClick={()=>{setEditDays(selected.days||5);setEditRoute(selected.route||'ontario');if(isUap(selected.client_id))setEditHours(selected.hours!=null?parseFloat(selected.hours):(selected.days||5)*8);setShowEditContract(true);}} className="btn btn-outline btn-sm w-full justify-center text-xs">
+                  {isUap(selected.client_id)?'✏️ Edit hours / days':'✏️ Edit days / route'}
                 </button>
               )}
               {showEditContract&&selected.type==='contract'&&(
                 <div className="rounded-xl p-4" style={{background:'#EFF6FF',border:'0.5px solid #185FA5'}}>
                   <p className="text-xs font-medium mb-3" style={{color:'#185FA5'}}>✏️ Edit contract invoice</p>
                   <div className="space-y-3">
-                    {selected.client_id!=='uap'&&(
+                    {!isUap(selected.client_id)&&(
   <div><label className="label">Route</label>
     <select className="input" value={editRoute} onChange={e=>setEditRoute(e.target.value)}>
       <option value="ontario">Ontario / Gatineau ($749.99/day)</option>
@@ -567,7 +571,7 @@ if ((selected.client_id === 'staples_canada' || selected.client_id === 'client_6
     </select>
   </div>
 )}
-{selected.client_id==='uap'&&(
+{isUap(selected.client_id)&&(
   <div>
     <label className="label">Total hours worked</label>
     <input type="number" step="0.25" className="input" placeholder="e.g. 35.25"
@@ -580,7 +584,7 @@ if ((selected.client_id === 'staples_canada' || selected.client_id === 'client_6
                         {[1,2,3,4,5,6].map(d=><option key={d} value={d}>{d} day{d>1?'s':''}</option>)}
                       </select>
                     </div>
-                    {(()=>{const base=selected.client_id==='uap'?editHours*24:(CONTRACT_RATES[editRoute]?.daily||0)*editDays;const sub=base+invoiceExtras.reduce((s,e)=>s+parseFloat(e.amount||0),0);const tps=sub*TPS;const tvq=sub*TVQ;const total=sub+tps+tvq;return(
+                    {(()=>{const base=isUap(selected.client_id)?editHours*24:(CONTRACT_RATES[editRoute]?.daily||0)*editDays;const sub=base+invoiceExtras.reduce((s,e)=>s+parseFloat(e.amount||0),0);const tps=sub*TPS;const tvq=sub*TVQ;const total=sub+tps+tvq;return(
                       <div className="rounded-lg p-3 text-xs space-y-1" style={{background:'white'}}>
                         <div className="flex justify-between"><span style={{color:'var(--tn-gold)'}}>Subtotal</span><span>{fmt(sub)}</span></div>
                         <div className="flex justify-between"><span style={{color:'var(--tn-gold)'}}>TPS 5%</span><span>{fmt(tps)}</span></div>
@@ -863,16 +867,18 @@ if ((selected.client_id === 'staples_canada' || selected.client_id === 'client_6
             <div className="space-y-3">
               <div><label className="label">Invoice #</label><input className="input" placeholder="e.g. 607" value={form.invNum} onChange={e=>setForm(f=>({...f,invNum:e.target.value}))}/></div>
               <div><label className="label">Type</label><select className="input" value={form.type} onChange={e=>setForm(f=>({...f,type:e.target.value}))}><option value="local">Local deliveries</option><option value="contract">Contract route</option></select></div>
-              {form.type==='contract'&&form.client!=='uap'&&(<div><label className="label">Route</label><select className="input" value={form.route} onChange={e=>setForm(f=>({...f,route:e.target.value}))}><option value="ontario">Ontario / Gatineau ($749.99/day)</option><option value="quebec">Québec ($585.00/day)</option></select></div>)}
+              {form.type==='contract'&&!isUap(form.client)&&(<div><label className="label">Route</label><select className="input" value={form.route} onChange={e=>setForm(f=>({...f,route:e.target.value}))}><option value="ontario">Ontario / Gatineau ($749.99/day)</option><option value="quebec">Québec ($585.00/day)</option></select></div>)}
               <div><label className="label">Client (optional)</label><select className="input" value={form.client} onChange={e=>setForm(f=>({...f,client:e.target.value}))}><option value="">— No client —</option>
-<option value="uap">UAP Inc. (NAPA Canada)</option>
+<option value="uap">UAP Inc. — NAPA St-Sauveur #450</option>
+<option value="uap_446">UAP Inc. — NAPA Sainte-Adèle #446</option>
+<option value="uap_455">UAP Inc. — NAPA Sainte-Agathe #455</option>
 {Object.values(CLIENTS).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
               <div className="grid grid-cols-2 gap-3">
                 <div><label className="label">From</label><input type="date" className="input" value={form.dateFrom} onChange={e=>setForm(f=>({...f,dateFrom:e.target.value}))}/></div>
                 <div><label className="label">To</label><input type="date" className="input" value={form.dateTo} onChange={e=>setForm(f=>({...f,dateTo:e.target.value}))}/></div>
               </div>
-              {form.type==='contract'&&form.client!=='uap'&&(<div><label className="label">Days driven</label><select className="input" value={form.days} onChange={e=>setForm(f=>({...f,days:parseInt(e.target.value)}))}>{[1,2,3,4,5,6].map(d=><option key={d} value={d}>{d} day{d>1?'s':''}</option>)}</select></div>)}
-              {form.type==='contract'&&form.client==='uap'&&(
+              {form.type==='contract'&&!isUap(form.client)&&(<div><label className="label">Days driven</label><select className="input" value={form.days} onChange={e=>setForm(f=>({...f,days:parseInt(e.target.value)}))}>{[1,2,3,4,5,6].map(d=><option key={d} value={d}>{d} day{d>1?'s':''}</option>)}</select></div>)}
+              {form.type==='contract'&&isUap(form.client)&&(
   <div className="space-y-3">
     <div><label className="label">Days worked</label>
       <select className="input" value={form.days} onChange={e=>setForm(f=>({...f,days:parseInt(e.target.value)}))}>
@@ -894,7 +900,7 @@ if ((selected.client_id === 'staples_canada' || selected.client_id === 'client_6
 )}
               <div><label className="label">Status</label><select className="input" value={form.status} onChange={e=>setForm(f=>({...f,status:e.target.value}))}><option value="pending">Pending</option><option value="paid">Paid</option><option value="overdue">Overdue</option></select></div>
             </div>
-            {form.type==='contract'&&form.client!=='uap'&&!form.amount&&(()=>{const{sub,tps,tvq,total}=calcTotals();return(<div className="mt-4 rounded-xl p-3 text-xs space-y-1" style={{background:'var(--tn-warm)'}}><div className="flex justify-between" style={{color:'var(--tn-gold)'}}><span>Subtotal</span><span>{fmt(sub)}</span></div><div className="flex justify-between" style={{color:'var(--tn-gold)'}}><span>TPS 5%</span><span>{fmt(tps)}</span></div><div className="flex justify-between" style={{color:'var(--tn-gold)'}}><span>TVQ 9.975%</span><span>{fmt(tvq)}</span></div><div className="flex justify-between font-bold pt-1" style={{borderTop:'0.5px solid var(--tn-border)',color:'var(--tn-dark)'}}><span>Total</span><span>{fmt(total)}</span></div></div>);})()}
+            {form.type==='contract'&&!isUap(form.client)&&!form.amount&&(()=>{const{sub,tps,tvq,total}=calcTotals();return(<div className="mt-4 rounded-xl p-3 text-xs space-y-1" style={{background:'var(--tn-warm)'}}><div className="flex justify-between" style={{color:'var(--tn-gold)'}}><span>Subtotal</span><span>{fmt(sub)}</span></div><div className="flex justify-between" style={{color:'var(--tn-gold)'}}><span>TPS 5%</span><span>{fmt(tps)}</span></div><div className="flex justify-between" style={{color:'var(--tn-gold)'}}><span>TVQ 9.975%</span><span>{fmt(tvq)}</span></div><div className="flex justify-between font-bold pt-1" style={{borderTop:'0.5px solid var(--tn-border)',color:'var(--tn-dark)'}}><span>Total</span><span>{fmt(total)}</span></div></div>);})()}
             <div className="flex gap-2 mt-4">
               <button onClick={()=>setShowNew(false)} className="btn btn-outline flex-1">Cancel</button>
               <button onClick={handleCreate} disabled={!form.invNum} className="btn flex-1 justify-center" style={{background:'var(--tn-red)',color:'white',opacity:form.invNum?1:0.5}}>Create invoice</button>
