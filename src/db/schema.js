@@ -1,4 +1,5 @@
 import pool from './index.js';
+import { ensureAttemptTables } from '../api/orderAttempts.js';
 
 export async function createTables() {
   const client = await pool.connect();
@@ -199,6 +200,9 @@ export async function createTables() {
       if (t[0].t) await client.query(`UPDATE invoice_orders SET order_id = $2 WHERE order_id = $1`, [OLD_ID, NEW_ID]);
       console.log(`🔁 Renamed manual order ${OLD_ID} → ${NEW_ID}`);
     }
+
+    // Failed website order attempts (Nov 30)
+    await ensureAttemptTables(client);
 
     // New UAP / NAPA stores (Nov 2026). Each store is its own group so invoice
     // emails only reach that store's contacts. No password = no portal login yet.

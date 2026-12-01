@@ -1,6 +1,7 @@
 import express from 'express';
 import pool from '../db/index.js';
 import { isUapClient } from './uapStores.js';
+import { rememberCustomerIp, recordBlankAttempt, getAttemptGroups, markHandled } from './orderAttempts.js';
 
 const router = express.Router();
 
@@ -265,6 +266,37 @@ function isEmptyWooOrder(order) {
   return noItems && noTotal && noContact && noAddress && noDetails;
 }
 
+// ── FAILED ORDER ATTEMPTS ───────────────────────────────
+router.get('/order-attempts', async (req, res) => {
+  try {
+    res.json(await getAttemptGroups(parseInt(req.query.hours) || 72, req.query.all === 'true'));
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+router.post('/order-attempts/handled', async (req, res) => {
+  try { res.json({ success: true, updated: await markHandled(req.body.ip || null) }); }
+  catch (err) { res.status(500).json({ error: err.message }); }
+});
+// One-time catch-up from the website: learn who orders from which address and
+// record recent blank attempts (no alerts are sent for past attempts).
+router.post('/order-attempts/backfill', async (req, res) => {
+  try {
+    const auth = Buffer.from('ck_dbc25f00ebbcd23ae64695dbc38145ad50fd65a9:cs_ee1eaa98cacd62619dd0e67f2c719a848ae864c6').toString('base64');
+    let real = 0, blank = 0, pages = Math.min(parseInt(req.body?.pages) || 5, 10);
+    for (let page = 1; page <= pages; page++) {
+      const r = await fetch(`https://transporteurnationalmc.com/wp-json/wc/v3/orders?per_page=100&page=${page}&status=any&orderby=date&order=desc`,
+        { headers: { Authorization: `Basic ${auth}` } });
+      const list = await r.json();
+      if (!Array.isArray(list) || !list.length) break;
+      for (const o of list) {
+        if (isEmptyWooOrder(o)) { await recordBlankAttempt(o, { alert: false }); blank++; }
+        else { await rememberCustomerIp(o); real++; }
+      }
+      if (list.length < 100) break;
+    }
+    res.json({ success: true, realOrdersScanned: real, blankAttemptsFound: blank });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 router.post('/webhook/woocommerce', async (req, res) => {
   // Respond immediately so WooCommerce doesn't time out waiting for us
   res.json({ received: true });
@@ -274,8 +306,10 @@ router.post('/webhook/woocommerce', async (req, res) => {
     console.log('WooCommerce webhook received:', JSON.stringify(order).substring(0, 500));
     if (isEmptyWooOrder(order)) {
       console.log(`⏭️  Skipped empty WooCommerce order #${order.id} (status: ${order.status}, no items, $0, no customer)`);
+      try { await recordBlankAttempt(order); } catch (e) { console.error('Record attempt error:', e.message); }
       return;
     }
+    try { await rememberCustomerIp(order); } catch (e) { console.error('Remember IP error:', e.message); }
 
     const wcOrderId = order.id || order.number || Date.now();
     const orderId = `DEL-${new Date().getFullYear()}-${String(wcOrderId).padStart(4, '0')}`;
@@ -1844,7 +1878,8 @@ router.post('/import/woocommerce', async (req, res) => {
 
     for (const order of allOrders) {
       try {
-        if (isEmptyWooOrder(order)) { skipped++; continue; }
+        if (isEmptyWooOrder(order)) { try { await recordBlankAttempt(order, { alert: false }); } catch(e) {} skipped++; continue; }
+        try { await rememberCustomerIp(order); } catch(e) {}
         const wcOrderId = order.id;
         const orderId   = `DEL-${targetYear}-${String(wcOrderId).padStart(4,'0')}`;
 

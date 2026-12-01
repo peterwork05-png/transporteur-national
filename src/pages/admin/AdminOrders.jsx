@@ -46,6 +46,17 @@ export default function AdminOrders() {
   const [loading7,  setLoading7]  = useState(false);
   const [deleting,  setDeleting]  = useState(false);
 
+  // Failed website order attempts (someone tried to order and it didn't go through)
+  const [attempts, setAttempts] = useState([]);
+  const fetchAttempts = () => fetch('/api/order-attempts?hours=72').then(r => r.json())
+    .then(d => setAttempts(Array.isArray(d) ? d : [])).catch(() => {});
+  useEffect(() => { fetchAttempts(); const t = setInterval(fetchAttempts, 60000); return () => clearInterval(t); }, []);
+  const markAttemptsHandled = async (ip) => {
+    await fetch('/api/order-attempts/handled', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ ip }) });
+    fetchAttempts();
+  };
+  const fmtAttemptTime = (d) => new Date(d).toLocaleString('fr-CA', { timeZone:'America/Toronto', weekday:'short', hour:'2-digit', minute:'2-digit' });
+
   const [selectedIds,  setSelectedIds]  = useState(new Set());
   const [selectMode,   setSelectMode]   = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
@@ -330,6 +341,31 @@ const localDrivers = drivers.filter(d => d.role === 'local' || d.role === 'local
           </span>
         </div>
       </div>
+
+      {attempts.length > 0 && (
+        <div className="mb-4 rounded-xl p-4" style={{background:'#FEF2F2',border:'1px solid #FCA5A5'}}>
+          <p className="font-semibold text-sm mb-1" style={{color:'#991B1B'}}>⚠️ Failed order attempts on the website</p>
+          <p className="text-xs mb-3" style={{color:'#991B1B'}}>These customers started an order that didn't go through. Contact them so they can order again (usually they need to log in first).</p>
+          <div className="space-y-2">
+            {attempts.map(g => {
+              const who = g.likely?.length
+                ? g.likely.map(p => p.name ? `${p.name} (${p.email})` : p.email).join(' or ')
+                : `Unknown customer (address ${g.ip || 'not recorded'})`;
+              return (
+                <div key={g.ip || 'none'} className="flex items-center gap-3 p-3 rounded-lg flex-wrap" style={{background:'white'}}>
+                  <div className="flex-1 min-w-[200px]">
+                    <p className="text-sm font-medium">{who}</p>
+                    <p className="text-xs" style={{color:'var(--tn-gold)'}}>
+                      {g.count} failed {g.count > 1 ? 'tries' : 'try'} · {fmtAttemptTime(g.first)}{g.count > 1 ? ` → ${fmtAttemptTime(g.last)}` : ''}
+                    </p>
+                  </div>
+                  <button onClick={() => markAttemptsHandled(g.ip)} className="btn btn-sm text-xs" style={{background:'#991B1B',color:'white'}}>✓ Handled</button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {selectMode && (
         <div className="flex items-center gap-3 mb-4 p-3 rounded-xl" style={{background:'var(--tn-warm)'}}>
