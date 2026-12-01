@@ -6,6 +6,10 @@ import { CLIENTS, TPS, TVQ, CONTRACT_RATES } from '../../data/store';
 const UAP_STORE_IDS = ['uap', 'uap_446', 'uap_455'];
 const isUap = (id) => UAP_STORE_IDS.includes(id);
 
+// Staples clients get a PO number on their invoices — same list as the invoice PDF (src/api/generateInvoicePDF.js)
+const STAPLES_CLIENT_IDS = ['staples_canada', 'client_6229', 'staples_canada_patricia', 'client_6199', 'client_6234', 'staples_marie_france'];
+const isStaplesClient = (id) => STAPLES_CLIENT_IDS.includes(id);
+
 const STATUS_BADGE = { paid:'badge-success', pending:'badge-warning', overdue:'badge-danger', draft:'badge-gray' };
 const STATUS_OPTIONS = ['pending','paid','overdue','draft'];
 
@@ -251,7 +255,7 @@ export default function AdminInvoices() {
       const res=await fetch('/api/invoices'); const data=await res.json(); const updated=data.find(i=>i.id===selected.id);
       if(updated)setSelected(prev=>({...prev,...updated,amount:parseFloat(updated.total||0)}));
       // Auto-pull PO number for Staples Canada invoices
-if ((selected.client_id === 'staples_canada' || selected.client_id === 'client_6229') && !selected.po_number) {
+if (isStaplesClient(selected.client_id) && !selected.po_number) {
   const addedOrder = addOrderResults.find(o => o.id === orderId) || {};
   if (addedOrder.po_number) {
     await fetch(`/api/invoices/${selected.id}/po-number`, {
@@ -476,7 +480,7 @@ if ((selected.client_id === 'staples_canada' || selected.client_id === 'client_6
                   {label:'Client ✏️', val:getClientName(selected), clickable:'client'},
                   {label:'Type', val:selected.type==='contract'?`Contract · ${selected.route}`:'Local'},
                   {label:'Period', val:`${String(selected.date_from||'').split('T')[0]} – ${String(selected.date_to||'').split('T')[0]}`},
-          selected.client_id === 'staples_canada' || selected.client_id === 'client_6229' ? {label:'PO Number ✏️', val: selected.po_number || 'Not set', clickable: 'po'} : null,
+          isStaplesClient(selected.client_id) ? {label:'PO Number ✏️', val: selected.po_number || 'Not set', clickable: 'po'} : null,
                   {label:'Bill To ✏️', val: selected.bill_to_name || '(default)', clickable: 'billto'},
                   selected.type==='contract'&&selected.days?{label:'Days', val:`${selected.days} days`}:null,
                 ].filter(Boolean).filter(i=>i.val).map((item,i)=>(
@@ -895,7 +899,7 @@ if ((selected.client_id === 'staples_canada' || selected.client_id === 'client_6
 )}
               {form.type==='contract'&&(<div><label className="label">Total amount (leave blank to auto-calculate)</label><input type="number" className="input" placeholder="e.g. 4311.51" step="0.01" value={form.amount} onChange={e=>setForm(f=>({...f,amount:e.target.value}))}/></div>)}
               {form.type==='local'&&(<div className="rounded-xl p-3" style={{background:'#EFF6FF',border:'0.5px solid #185FA5'}}><p className="text-xs" style={{color:'#185FA5'}}>ℹ️ Amount calculated automatically when you open the invoice.</p></div>)}
-              {(form.client === 'staples_canada' || form.client === 'client_6229') && (
+              {isStaplesClient(form.client) && (
   <div><label className="label">PO Number</label><input className="input" placeholder="e.g. 10997280" value={form.po_number||''} onChange={e=>setForm(f=>({...f,po_number:e.target.value}))}/></div>
 )}
               <div><label className="label">Status</label><select className="input" value={form.status} onChange={e=>setForm(f=>({...f,status:e.target.value}))}><option value="pending">Pending</option><option value="paid">Paid</option><option value="overdue">Overdue</option></select></div>
