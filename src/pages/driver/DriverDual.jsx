@@ -387,7 +387,7 @@ function RouteTab({ driverId, route }) {
   const routeKey = driverId === 'pierre' ? 'quebec' : 'ontario';
   const stops    = routeKey === 'ontario' ? ONTARIO_STOPS : QUEBEC_STOPS;
 
-  const today = new Date().toISOString().split('T')[0];
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
   const STORAGE_KEY = `route_${routeKey}_date`;
 
   const defaultProgress = {

@@ -54,7 +54,7 @@ export function AppProvider({ children }) {
 
   const fetchOrders = useCallback(async () => {
     try {
-      const today = new Date().toISOString().split('T')[0];
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
       const res = await fetch(`${API}/orders?date=${today}`);
       if (res.ok) {
         const data = await res.json();

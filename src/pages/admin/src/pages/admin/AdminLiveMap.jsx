@@ -21,7 +21,7 @@ export default function AdminLiveMap() {
 
   const todayOrders = orders.filter(o => {
     const d = o.date?.split('T')[0];
-    return d === new Date().toISOString().split('T')[0];
+    return d === new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
   });
 
   const activeDrivers = drivers.filter(d =>

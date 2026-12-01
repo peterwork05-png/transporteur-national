@@ -51,7 +51,7 @@ router.get('/orders/search', async (req, res) => {
 // Load today's route progress
 router.get('/routes/progress', async (req, res) => {
   try {
-    const today = new Date().toISOString().split('T')[0];
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
 
     // Add missing columns if needed
     await pool.query(`ALTER TABLE route_days ADD COLUMN IF NOT EXISTS stop_status JSONB`);
@@ -85,7 +85,7 @@ router.post('/routes/:route/progress', async (req, res) => {
   try {
     const { route } = req.params;
     const { started, startTime, holiday, done, stopStatus, arrivals } = req.body;
-    const today = new Date().toISOString().split('T')[0];
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
 
     await pool.query(`ALTER TABLE route_days ADD COLUMN IF NOT EXISTS stop_status JSONB`);
     await pool.query(`ALTER TABLE route_days ADD COLUMN IF NOT EXISTS arrivals JSONB`);
@@ -112,7 +112,7 @@ router.post('/routes/:route/progress', async (req, res) => {
 // Reset route for today
 router.post('/routes/:route/reset', async (req, res) => {
   try {
-    const today = new Date().toISOString().split('T')[0];
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
     await pool.query(
       `DELETE FROM route_days WHERE route = $1 AND date = $2`,
       [req.params.route, today]
@@ -141,11 +141,11 @@ router.get('/orders', async (req, res) => {
       if (date_from) { params.push(date_from); query += ` AND o.date >= $${params.length}`; }
       if (date_to)   { params.push(date_to);   query += ` AND o.date <= $${params.length}`; }
     } else if (days) {
-      query += ` AND o.date >= CURRENT_DATE - INTERVAL '${parseInt(days)} days'`;
+      query += ` AND o.date >= (NOW() AT TIME ZONE 'America/Toronto')::date - INTERVAL '${parseInt(days)} days'`;
     } else if (date) {
       params.push(date); query += ` AND o.date = $${params.length}`;
     } else {
-      query += ` AND o.date = CURRENT_DATE`;
+      query += ` AND o.date = (NOW() AT TIME ZONE 'America/Toronto')::date`;
     }
     if (driver_id) { params.push(driver_id); query += ` AND o.driver_id = $${params.length}`; }
     if (client_id) { params.push(client_id); query += ` AND o.client_id = $${params.length}`; }
@@ -242,7 +242,7 @@ router.post('/orders', async (req, res) => {
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
       ON CONFLICT (id) DO NOTHING
       RETURNING *
-    `, [id, client_id, driver_id, address, boxes, amount, date || new Date().toISOString().split('T')[0], notes, billing_name, billing_email, billing_phone, pickup_location]);
+    `, [id, client_id, driver_id, address, boxes, amount, date || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' }), notes, billing_name, billing_email, billing_phone, pickup_location]);
     res.json(rows[0]);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -435,7 +435,7 @@ const amount = parseFloat(order.total || 0) - parseFloat(order.total_tax || 0);
         to_associate_name, to_business_name, to_business_phone,
         po_number, requested_delivery_time, store_number, type_boite,
         to_dropoff_date, from_pickup_date)
-      VALUES ($1,$2,$3,$4,$5,'waiting',CURRENT_DATE,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+      VALUES ($1,$2,$3,$4,$5,'waiting',(NOW() AT TIME ZONE 'America/Toronto')::date,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
       ON CONFLICT (id) DO NOTHING
     `, [orderId, clientId, address, boxes, amount, notes,
         billingName, billingEmail, billingPhone, pickupLocation,
@@ -624,7 +624,7 @@ router.patch('/invoices/:id/bill-to', async (req, res) => {
 
 router.get('/stats/today', async (req, res) => {
   try {
-    const today = new Date().toISOString().split('T')[0];
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
     const { rows: orderStats } = await pool.query(`
       SELECT
         COUNT(*) as total,
@@ -1323,8 +1323,8 @@ router.get('/stats/dashboard', async (req, res) => {
     const { rows } = await pool.query(`
       SELECT
         -- Today
-        COALESCE(SUM(CASE WHEN DATE(o.date) = CURRENT_DATE AND o.status = 'delivered' THEN o.amount ELSE 0 END), 0) as today_revenue,
-        COUNT(CASE WHEN DATE(o.date) = CURRENT_DATE THEN 1 END) as today_orders,
+        COALESCE(SUM(CASE WHEN DATE(o.date) = (NOW() AT TIME ZONE 'America/Toronto')::date AND o.status = 'delivered' THEN o.amount ELSE 0 END), 0) as today_revenue,
+        COUNT(CASE WHEN DATE(o.date) = (NOW() AT TIME ZONE 'America/Toronto')::date THEN 1 END) as today_orders,
         -- This week
         COALESCE(SUM(CASE WHEN o.date >= DATE_TRUNC('week', NOW()) AND o.status = 'delivered' THEN o.amount ELSE 0 END), 0) as week_revenue,
         COUNT(CASE WHEN o.date >= DATE_TRUNC('week', NOW()) THEN 1 END) as week_orders,
@@ -1579,7 +1579,7 @@ router.post('/webhook/google-sheets', async (req, res) => {
         to_associate_name, to_business_name, to_business_phone,
         po_number, requested_delivery_time, store_number, type_boite,
         to_dropoff_date, from_pickup_date)
-      VALUES ($1,$2,$3,$4,$5,'waiting',CURRENT_DATE,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+      VALUES ($1,$2,$3,$4,$5,'waiting',(NOW() AT TIME ZONE 'America/Toronto')::date,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
       ON CONFLICT (id) DO NOTHING
     `, [
       orderId,
@@ -1921,7 +1921,7 @@ router.post('/import/woocommerce', async (req, res) => {
         // Order date
         const orderDate = order.date_created
           ? order.date_created.split('T')[0]
-          : new Date().toISOString().split('T')[0];
+          : new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
 
         // Map WC status to our status
         const statusMap = {
@@ -2080,9 +2080,9 @@ router.get('/client/orders', async (req, res) => {
   try {
     const { client_group, period } = req.query;
     let dateFilter = '';
-    if (period === 'today')  dateFilter = `AND o.date = CURRENT_DATE`;
-    if (period === '7days')  dateFilter = `AND o.date >= CURRENT_DATE - INTERVAL '7 days'`;
-    if (period === 'month')  dateFilter = `AND o.date >= DATE_TRUNC('month', CURRENT_DATE)`;
+    if (period === 'today')  dateFilter = `AND o.date = (NOW() AT TIME ZONE 'America/Toronto')::date`;
+    if (period === '7days')  dateFilter = `AND o.date >= (NOW() AT TIME ZONE 'America/Toronto')::date - INTERVAL '7 days'`;
+    if (period === 'month')  dateFilter = `AND o.date >= DATE_TRUNC('month', (NOW() AT TIME ZONE 'America/Toronto')::date)`;
 
     const { rows } = await pool.query(`
       SELECT o.*, d.name as driver_name, d.color as driver_color, d.initials as driver_initials

@@ -17,7 +17,7 @@ const autoInitials = (name) =>
 
 export function AdminDrivers() {
   const { orders, ontarioRoute, quebecRoute, drivers, fetchDrivers } = useApp();
-  const todayDate = new Date().toISOString().split('T')[0];
+  const todayDate = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
   const todayOrders = orders.filter(o => o.date?.split('T')[0] === todayDate);
 
   const [mode,       setMode]       = useState(null);

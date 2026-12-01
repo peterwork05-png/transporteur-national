@@ -28,7 +28,7 @@ export default function AdminToday() {
 
   const todayOrders = orders.filter(o => {
     const orderDate = o.date?.split('T')[0];
-    const todayDate = new Date().toISOString().split('T')[0];
+    const todayDate = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
     return orderDate === todayDate;
   });
 

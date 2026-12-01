@@ -67,7 +67,7 @@ export default function AdminOrders() {
   const [saving,     setSaving]     = useState(false);
   const [editForm,   setEditForm]   = useState({});
   const [createForm, setCreateForm] = useState({
-    id: '', address: '', boxes: 1, amount: '', date: new Date().toISOString().split('T')[0],
+    id: '', address: '', boxes: 1, amount: '', date: new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' }),
     notes: '', driver_id: '', status: 'waiting', client_id: '', pickup_location: '',
   });
 
@@ -146,7 +146,7 @@ setSelected(prev => ({
       });
       if (period === 'today') await fetchOrders();
       setShowCreate(false);
-      setCreateForm({ id:'', address:'', boxes:1, amount:'', date:new Date().toISOString().split('T')[0], notes:'', driver_id:'', status:'waiting', client_id:'', pickup_location:'' });
+      setCreateForm({ id:'', address:'', boxes:1, amount:'', date:new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' }), notes:'', driver_id:'', status:'waiting', client_id:'', pickup_location:'' });
     } catch(e) { console.error(e); }
     setSaving(false);
   };

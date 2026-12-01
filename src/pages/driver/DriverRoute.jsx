@@ -378,7 +378,7 @@ function RouteTab({ driverId, route }) {
   const [updating,  setUpdating]  = useState(null);
 
   useEffect(() => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
     fetch(`/api/route-days?driver_id=${driverId}&date=${today}`)
       .then(r => r.json())
       .then(async days => {
